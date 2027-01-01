@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Searchable catalog of public GitHub repositories owned by ssisbit, with repository statistics and contribution history.">
+  <title>GitHub Catalog — ssisbit</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f5f7fb, #0d1117);
+      --card: light-dark(#fff, #161b22);
+      --border: light-dark(#d8deea, #30363d);
+      --text: light-dark(#172033, #e6edf3);
+      --muted: light-dark(#536078, #8b949e);
+      --accent: light-dark(#1558a6, #58a6ff);
+      --bar-bg: light-dark(#e8edf5, #21262d);
+      --bar-fill: light-dark(#1f6feb, #2f81f7);
+      font: 15px/1.55 system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header, main, footer { max-width: 1200px; margin: auto; padding: 1.25rem clamp(1rem, 3vw, 2rem); }
+    header { padding-top: 2rem; }
+    h1 { margin: 0 0 .25rem; font-size: 1.9rem; }
+    h2 { margin: 0 0 .75rem; font-size: 1.25rem; }
+    h3 { margin: 0 0 .5rem; font-size: 1rem; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .muted, .subtitle, .hint { color: var(--muted); }
+    .subtitle { margin: 0; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .8rem; margin-top: 1.25rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: .75rem; padding: 1rem 1.15rem; }
+    .label { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; }
+    .value { font-size: 1.65rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    section { margin-top: 1.75rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; margin-bottom: .75rem; }
+    input[type="search"], select {
+      min-height: 2.5rem; padding: .4rem .65rem; font: inherit;
+      color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: .5rem;
+    }
+    input[type="search"] { flex: 1 1 260px; }
+    .check { display: inline-flex; gap: .35rem; align-items: center; }
+    .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: .75rem; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
+    th, td { padding: .65rem .8rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .repo-name { font-weight: 650; }
+    .description { min-width: 220px; max-width: 460px; white-space: normal; }
+    .topics { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+    .topic { padding: .05rem .4rem; border-radius: 999px; background: var(--bar-bg); color: var(--muted); font-size: .75rem; }
+    .years { display: grid; gap: .6rem; }
+    .year { display: grid; grid-template-columns: 3.5rem 1fr 10rem; align-items: center; gap: .7rem; }
+    .track { height: .75rem; overflow: hidden; border-radius: 999px; background: var(--bar-bg); }
+    .fill { height: 100%; border-radius: inherit; background: var(--bar-fill); }
+    .year-count { text-align: right; color: var(--muted); white-space: nowrap; font-size: .85rem; }
+    details { margin-top: .5rem; }
+    details table { margin-top: .4rem; font-size: .85rem; }
+    .api-links { display: flex; flex-wrap: wrap; gap: .55rem 1.25rem; }
+    .message { min-height: 1.5rem; color: var(--muted); }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    footer { margin-top: 1.5rem; border-top: 1px solid var(--border); font-size: .88rem; color: var(--muted); }
+    @media (max-width: 650px) {
+      .year { grid-template-columns: 2.8rem 1fr 7.5rem; gap: .4rem; font-size: .85rem; }
+      th, td { padding: .55rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>GitHub Catalog</h1>
+    <p class="subtitle">Public repositories owned by <a href="https://github.com/ssisbit">@ssisbit</a>.</p>
+    <div class="stats" aria-label="Catalog statistics">
+      <div class="card"><div class="label">Public repositories</div><div class="value" id="repo-count">—</div></div>
+      <div class="card"><div class="label">Stars</div><div class="value" id="star-count">—</div></div>
+      <div class="card"><div class="label">Default-branch commits</div><div class="value" id="commit-count">—</div></div>
+      <div class="card"><div class="label">Contributions</div><div class="value" id="contribution-count">—</div></div>
+    </div>
+    <p class="message" id="load-status" role="status" aria-live="polite">Loading catalog…</p>
+  </header>
+
+  <main>
+    <section aria-labelledby="repos-heading">
+      <h2 id="repos-heading">Repositories</h2>
+      <div class="controls">
+        <label class="sr-only" for="search">Search repositories</label>
+        <input id="search" type="search" placeholder="Search name, description, language, or topic" autocomplete="off">
+        <label for="language" class="sr-only">Filter by language</label>
+        <select id="language"><option value="">All languages</option></select>
+        <label for="sort" class="sr-only">Sort repositories</label>
+        <select id="sort">
+          <option value="updated">Recently updated</option>
+          <option value="stars">Most stars</option>
+          <option value="commits">Most commits</option>
+          <option value="name">Name</option>
+        </select>
+        <label class="check"><input id="show-forks" type="checkbox"> Include forks</label>
+        <label class="check"><input id="show-archived" type="checkbox"> Include archived</label>
+      </div>
+      <p class="hint" id="result-count"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Repository</th><th scope="col">Version</th><th scope="col">Language</th><th scope="col" class="num">Stars</th><th scope="col" class="num">Forks</th><th scope="col" class="num">Commits</th><th scope="col">Updated</th></tr></thead>
+          <tbody id="repo-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="contributions-heading">
+      <h2 id="contributions-heading">Contribution history</h2>
+      <p class="message" id="contribution-status">Loading contribution history…</p>
+      <div class="card years" id="contribution-years"></div>
+    </section>
+
+    <section aria-labelledby="api-heading">
+      <h2 id="api-heading">Catalog API v1</h2>
+      <div class="card api-links">
+        <a href="api/v1/catalog.json">Repository catalog JSON</a>
+        <a href="api/v1/contributions.json">Contribution history JSON</a>
+        <a href="api/v1/status.json">Build status JSON</a>
+        <a href="api/v1/openapi.yaml">OpenAPI YAML</a>
+        <a href="api/v1/openapi.json">OpenAPI JSON</a>
+      </div>
+    </section>
+  </main>
+  <footer>
+    Refreshed monthly by GitHub Actions. API follows the
+    <a href="https://github.com/kreier/catalog">Catalog API v1 contract</a>.
+  </footer>
+
+  <script>
+    const number = new Intl.NumberFormat();
+    const repos = [];
+    const $ = (selector) => document.querySelector(selector);
+    const format = (value) => number.format(value || 0);
+
+    function renderRepositories() {
+      const query = $("#search").value.trim().toLowerCase();
+      const language = $("#language").value;
+      const sort = $("#sort").value;
+      const filtered = repos.filter((repo) => {
+        if (!$("#show-forks").checked && repo.fork) return false;
+        if (!$("#show-archived").checked && repo.archived) return false;
+        if (language && repo.primary_language !== language) return false;
+        const searchable = [repo.name, repo.description, repo.primary_language, ...(repo.topics || [])]
+          .filter(Boolean).join(" ").toLowerCase();
+        return searchable.includes(query);
+      });
+      filtered.sort((a, b) => {
+        if (sort === "stars") return b.stars - a.stars || a.name.localeCompare(b.name);
+        if (sort === "commits") return b.commit_count - a.commit_count || a.name.localeCompare(b.name);
+        if (sort === "name") return a.name.localeCompare(b.name);
+        return (b.updated_at || "").localeCompare(a.updated_at || "") || a.name.localeCompare(b.name);
+      });
+      const rows = $("#repo-rows");
+      rows.replaceChildren();
+      for (const repo of filtered) {
+        const row = document.createElement("tr");
+        const name = document.createElement("td");
+        const link = document.createElement("a");
+        link.className = "repo-name";
+        link.href = repo.html_url;
+        link.textContent = repo.name;
+        name.append(link);
+        if (repo.description) {
+          const description = document.createElement("div");
+          description.className = "description muted";
+          description.textContent = repo.description;
+          name.append(description);
+        }
+        if (repo.topics?.length) {
+          const topics = document.createElement("div");
+          topics.className = "topics";
+          for (const topic of repo.topics) {
+            const chip = document.createElement("span");
+            chip.className = "topic";
+            chip.textContent = topic;
+            topics.append(chip);
+          }
+          name.append(topics);
+        }
+        row.append(name);
+        const version = document.createElement("td");
+        version.textContent = repo.version || "—";
+        row.append(version);
+        const lang = document.createElement("td");
+        lang.textContent = repo.primary_language || "—";
+        row.append(lang);
+        for (const value of [repo.stars, repo.forks, repo.commit_count]) {
+          const cell = document.createElement("td");
+          cell.className = "num";
+          cell.textContent = format(value);
+          row.append(cell);
+        }
+        const updated = document.createElement("td");
+        updated.textContent = repo.updated_at ? new Date(repo.updated_at).toLocaleDateString() : "—";
+        row.append(updated);
+        rows.append(row);
+      }
+      $("#result-count").textContent = `${format(filtered.length)} of ${format(repos.length)} repositories`;
+    }
+
+    async function loadCatalog() {
+      const response = await fetch("api/v1/catalog.json");
+      if (!response.ok) throw new Error(`Catalog request failed (${response.status})`);
+      const data = await response.json();
+      repos.push(...data.repositories);
+      $("#repo-count").textContent = format(data.summary.public_repositories);
+      $("#star-count").textContent = format(data.summary.total_stars);
+      $("#commit-count").textContent = format(data.summary.total_commits_default_branch);
+      const languages = [...new Set(repos.map((repo) => repo.primary_language).filter(Boolean))].sort();
+      for (const name of languages) {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        $("#language").append(option);
+      }
+      renderRepositories();
+      $("#load-status").textContent = `Generated ${new Date(data.generated_at).toLocaleString()}.`;
+    }
+
+    async function loadContributions() {
+      const response = await fetch("api/v1/contributions.json");
+      if (!response.ok) throw new Error(`Contributions request failed (${response.status})`);
+      const data = await response.json();
+      const totals = data.totals;
+      $("#contribution-count").textContent = format(totals.total_contributions);
+      $("#contribution-status").textContent =
+        `${format(totals.active_days)} active days · longest streak ${format(totals.longest_streak_days)} days · current streak ${format(totals.current_streak_days)} days`;
+      const max = Math.max(1, ...data.years.map((year) => year.total_contributions));
+      const container = $("#contribution-years");
+      container.replaceChildren();
+      for (const year of data.years) {
+        const line = document.createElement("div");
+        line.className = "year";
+        const label = document.createElement("strong");
+        label.textContent = year.year;
+        const track = document.createElement("div");
+        track.className = "track";
+        const fill = document.createElement("div");
+        fill.className = "fill";
+        fill.style.width = `${(year.total_contributions / max) * 100}%`;
+        track.append(fill);
+        const count = document.createElement("span");
+        count.className = "year-count";
+        count.textContent = `${format(year.total_contributions)} · ${format(year.active_days)} days`;
+        line.append(label, track, count);
+        const detail = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Monthly breakdown";
+        detail.append(summary);
+        const table = document.createElement("table");
+        table.innerHTML = "<thead><tr><th>Month</th><th>Contributions</th><th>Active days</th></tr></thead>";
+        const body = document.createElement("tbody");
+        for (const month of year.months) {
+          const row = document.createElement("tr");
+          for (const value of [month.month, format(month.total_contributions), format(month.active_days)]) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.append(cell);
+          }
+          body.append(row);
+        }
+        table.append(body);
+        detail.append(table);
+        container.append(line, detail);
+      }
+    }
+
+    for (const selector of ["#search", "#language", "#sort", "#show-forks", "#show-archived"]) {
+      $(selector).addEventListener("input", renderRepositories);
+      $(selector).addEventListener("change", renderRepositories);
+    }
+    loadCatalog().catch((error) => { $("#load-status").textContent = `Could not load catalog: ${error.message}`; });
+    loadContributions().catch((error) => { $("#contribution-status").textContent = `Could not load contribution history: ${error.message}`; });
+  </script>
+</body>
+</html>

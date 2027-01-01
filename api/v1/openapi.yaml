@@ -1,0 +1,995 @@
+openapi: "3.1.0"
+jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema"
+
+info:
+  title: GitHub Catalog Static API
+  version: "1.0.0"
+  summary: Standard static JSON API contract for GitHub Pages repository catalog websites.
+  description: |
+    OpenAPI 3.1.0 specification defining the static JSON endpoints published by
+    `<owner>/catalog` GitHub Pages repositories (for example,
+    `https://kreier.github.io/catalog/` and `https://flynn0.github.io/catalog/`).
+
+    Because GitHub Pages serves static files over HTTPS with CORS enabled, all
+    operations are read-only `GET` requests returning static JSON (or YAML/JSON
+    for the OpenAPI document itself). Future catalog repositories can reference
+    this specification directly via `$ref` or copy its endpoint layout.
+
+    ## Compatibility & Versioning Policy
+    - **Backwards-compatible / additive changes** remain under `/api/v1/` with
+      `schema_version: 1`. Consumers should ignore unknown fields.
+    - **Breaking changes** (removing or renaming fields, or changing types)
+      will introduce `/api/v2/` with `schema_version: 2`.
+    - **Timestamps** use UTC ISO 8601 (`YYYY-MM-DDTHH:MM:SSZ`).
+    - **Counts & sizes** are raw JSON integers; missing optional values use `null`.
+    - **Privacy:** Private repository names, URLs, commit counts, and metadata
+      MUST NOT be published in any endpoint.
+    - **Sibling standard:** `/api/v1/status.json` aligns with the
+      `kreier/status-api` v1 contract.
+  contact:
+    name: Matthias Kreier
+    url: https://github.com/kreier/catalog
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+
+servers:
+  - url: https://{owner}.github.io/{repo}
+    description: Any GitHub Pages repository implementing Catalog API v1
+    variables:
+      owner:
+        default: kreier
+        description: GitHub user or organization login
+      repo:
+        default: catalog
+        description: Catalog repository name
+  - url: https://kreier.github.io/catalog
+    description: Reference implementation and multi-account hub (kreier/catalog)
+  - url: https://flynn0.github.io/catalog
+    description: Linked account catalog (flynn0/catalog)
+
+tags:
+  - name: Catalog
+    description: Repository inventory and portfolio summary for a single account.
+  - name: Contributions
+    description: All-years GitHub contribution history and streaks.
+  - name: Accounts
+    description: Aggregated monthly overview across multiple linked GitHub accounts.
+  - name: Status
+    description: Site build metadata compatible with kreier/status-api v1.
+  - name: Specification
+    description: Machine-readable OpenAPI 3.1.0 documents.
+
+paths:
+  /api/v1/catalog.json:
+    get:
+      operationId: getCatalog
+      tags: [Catalog]
+      summary: Get account repository catalog (REQUIRED)
+      description: |
+        Returns summary statistics and metadata for all public repositories
+        owned by the catalog's GitHub account. Every conforming catalog
+        repository MUST publish this endpoint.
+      responses:
+        "200":
+          description: Public repository catalog snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogResponse"
+        "404":
+          description: Endpoint not yet deployed for this account.
+
+  /api/v1/contributions.json:
+    get:
+      operationId: getContributions
+      tags: [Contributions]
+      summary: Get all-years contribution history (OPTIONAL)
+      description: |
+        Returns yearly and monthly GitHub contribution totals and streaks from
+        account creation through the current year.
+      responses:
+        "200":
+          description: All-years contribution history snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributionsResponse"
+        "404":
+          description: Contributions endpoint not published by this catalog.
+
+  /api/v1/accounts.json:
+    get:
+      operationId: getAccountsOverview
+      tags: [Accounts]
+      summary: Get aggregated multi-account overview (OPTIONAL, hub catalogs)
+      description: |
+        Returns a monthly rollup across the hub account and linked GitHub
+        accounts, preferring each account's `/api/v1/catalog.json` endpoint,
+        then legacy `repositories.json` (e.g. `flynn0/catalog`), and falling
+        back to the public GitHub REST/GraphQL APIs.
+      responses:
+        "200":
+          description: Aggregated multi-account snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountsOverviewResponse"
+        "404":
+          description: Accounts overview not published by this catalog.
+
+  /api/v1/status.json:
+    get:
+      operationId: getStatus
+      tags: [Status]
+      summary: Get Pages build status (RECOMMENDED, kreier/status-api v1)
+      description: |
+        Static build metadata compatible with `kreier/status-api`
+        (`schema_version: 1`). Generated automatically during the GitHub Pages
+        workflow before uploading the site artifact.
+      responses:
+        "200":
+          description: Build and site statistics snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+        "404":
+          description: Status endpoint not published by this catalog.
+
+  /api/v1/openapi.yaml:
+    get:
+      operationId: getOpenApiYaml
+      tags: [Specification]
+      summary: Get this OpenAPI 3.1.0 specification in YAML
+      responses:
+        "200":
+          description: OpenAPI 3.1.0 document (YAML).
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /api/v1/openapi.json:
+    get:
+      operationId: getOpenApiJson
+      tags: [Specification]
+      summary: Get this OpenAPI 3.1.0 specification in JSON
+      responses:
+        "200":
+          description: OpenAPI 3.1.0 document (JSON).
+          content:
+            application/json:
+              schema:
+                type: object
+
+components:
+  schemas:
+    UtcTimestamp:
+      type: string
+      format: date-time
+      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+      description: UTC ISO 8601 timestamp (`YYYY-MM-DDTHH:MM:SSZ`).
+      examples:
+        - "2027-01-01T04:27:00Z"
+
+    NullableUtcTimestamp:
+      type: ["string", "null"]
+      format: date-time
+      pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+      description: Nullable UTC ISO 8601 timestamp (`YYYY-MM-DDTHH:MM:SSZ`).
+
+    AccountIdentity:
+      type: object
+      additionalProperties: false
+      required:
+        - login
+        - html_url
+      properties:
+        login:
+          type: string
+          minLength: 1
+          description: GitHub account login.
+          examples: ["kreier", "flynn0"]
+        id:
+          type: ["integer", "null"]
+          minimum: 1
+          description: Numeric GitHub user ID.
+          examples: [43933271, 337196645]
+        name:
+          type: ["string", "null"]
+          description: Optional display name.
+          examples: ["Matthias Kreier", "Flynn Rider"]
+        noreply_email:
+          type: ["string", "null"]
+          format: email
+          description: Optional public GitHub noreply commit email address.
+          examples: ["337196645+flynn0@users.noreply.github.com"]
+        html_url:
+          type: string
+          format: uri
+          description: GitHub profile URL.
+          examples: ["https://github.com/kreier"]
+        catalog_url:
+          type: ["string", "null"]
+          format: uri
+          description: Deployed GitHub Pages URL of this account's catalog.
+          examples: ["https://kreier.github.io/catalog/"]
+        created_at:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+
+    ScheduleInfo:
+      type: object
+      additionalProperties: false
+      required:
+        - cadence
+      properties:
+        cadence:
+          type: string
+          enum: [daily, weekly, monthly, manual]
+          description: Expected automated refresh frequency.
+        cron:
+          type: ["string", "null"]
+          description: GitHub Actions UTC cron expression.
+          examples: ["27 4 1 * *"]
+        next_expected_update:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+
+    CatalogLinks:
+      type: object
+      additionalProperties: false
+      required:
+        - self
+        - openapi
+      properties:
+        self:
+          type: string
+          format: uri-reference
+        status:
+          type: ["string", "null"]
+          format: uri-reference
+        contributions:
+          type: ["string", "null"]
+          format: uri-reference
+        accounts:
+          type: ["string", "null"]
+          format: uri-reference
+        openapi:
+          type: string
+          format: uri-reference
+
+    LanguageSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - repository_count
+      properties:
+        name:
+          type: string
+          minLength: 1
+        repository_count:
+          type: integer
+          minimum: 0
+          description: Number of public repositories using this language.
+        bytes:
+          type: ["integer", "null"]
+          minimum: 0
+          description: Total source bytes across repositories with language metrics.
+        loc:
+          type: ["integer", "null"]
+          minimum: 0
+          description: Total non-empty lines of code across repositories with language metrics.
+        percent:
+          type: ["number", "null"]
+          minimum: 0
+          maximum: 100
+          description: Share of total tracked source bytes.
+
+    RepoLanguage:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - loc
+        - bytes
+        - kb
+        - percent
+      description: Per-repository language entry matching kreier/status-api v1.
+      properties:
+        name:
+          type: string
+          minLength: 1
+        loc:
+          type: integer
+          minimum: 0
+        bytes:
+          type: integer
+          minimum: 0
+        kb:
+          type: number
+          minimum: 0
+        percent:
+          type: number
+          minimum: 0
+          maximum: 100
+
+    PagesStats:
+      type: object
+      additionalProperties: false
+      required:
+        - total_size_bytes
+        - file_count
+      description: Published Pages output metrics matching kreier/status-api v1.
+      properties:
+        total_size_bytes:
+          type: integer
+          minimum: 0
+        file_count:
+          type: integer
+          minimum: 0
+        html_count:
+          type: ["integer", "null"]
+          minimum: 0
+        image_count:
+          type: ["integer", "null"]
+          minimum: 0
+        largest_file_bytes:
+          type: ["integer", "null"]
+          minimum: 0
+
+    DataSourceInfo:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - status
+      properties:
+        name:
+          type: string
+          examples: ["github_rest_api", "github_graphql_api", "kreier_status_api"]
+        url:
+          type: ["string", "null"]
+          format: uri
+        generated_at:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+        status:
+          type: string
+          enum: [ok, skipped, error]
+        note:
+          type: ["string", "null"]
+
+    CatalogSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - public_repositories
+        - archived_repositories
+        - fork_repositories
+        - pages_enabled_repositories
+        - total_commits_default_branch
+        - total_size_kb
+        - total_stars
+        - total_forks
+      properties:
+        public_repositories:
+          type: integer
+          minimum: 0
+        archived_repositories:
+          type: integer
+          minimum: 0
+        fork_repositories:
+          type: integer
+          minimum: 0
+        pages_enabled_repositories:
+          type: integer
+          minimum: 0
+        total_commits_default_branch:
+          type: integer
+          minimum: 0
+        total_size_kb:
+          type: integer
+          minimum: 0
+        total_stars:
+          type: integer
+          minimum: 0
+        total_forks:
+          type: integer
+          minimum: 0
+        total_pages_size_bytes:
+          type: ["integer", "null"]
+          minimum: 0
+        contributions_all_years:
+          type: ["integer", "null"]
+          minimum: 0
+        private_repositories_count:
+          type: ["integer", "null"]
+          minimum: 0
+          description: Optional aggregate count only. Never publish private repository names or metadata.
+        top_languages:
+          type: array
+          items:
+            $ref: "#/components/schemas/LanguageSummary"
+
+    RepositoryEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - full_name
+        - html_url
+        - default_branch
+        - created_at
+        - size_kb
+        - commit_count
+        - stars
+        - forks
+        - open_issues
+        - archived
+        - fork
+        - has_pages
+        - data_source
+      properties:
+        name:
+          type: string
+          minLength: 1
+        full_name:
+          type: string
+          minLength: 3
+        html_url:
+          type: string
+          format: uri
+        description:
+          type: ["string", "null"]
+        default_branch:
+          type: string
+          minLength: 1
+        created_at:
+          $ref: "#/components/schemas/UtcTimestamp"
+        updated_at:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+        pushed_at:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+        last_commit_at:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+        size_kb:
+          type: integer
+          minimum: 0
+          description: GitHub-reported repository size in kilobytes.
+        commit_count:
+          type: integer
+          minimum: 0
+          description: Commit count on the repository's default branch.
+        stars:
+          type: integer
+          minimum: 0
+        forks:
+          type: integer
+          minimum: 0
+        open_issues:
+          type: integer
+          minimum: 0
+        primary_language:
+          type: ["string", "null"]
+        languages:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepoLanguage"
+        license:
+          type: ["string", "null"]
+          description: SPDX license identifier (e.g. `MIT`, `Apache-2.0`).
+        version:
+          type: ["string", "null"]
+          description: Latest release/tag string, or `null` if untagged.
+        archived:
+          type: boolean
+        fork:
+          type: boolean
+        has_pages:
+          type: boolean
+        site_url:
+          type: ["string", "null"]
+          format: uri
+        status_url:
+          type: ["string", "null"]
+          format: uri
+        pages_stats:
+          oneOf:
+            - $ref: "#/components/schemas/PagesStats"
+            - type: "null"
+        topics:
+          type: array
+          items:
+            type: string
+        data_source:
+          type: string
+          enum: [github_api, status_api, merged]
+
+    CatalogResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - api_spec
+        - generated_at
+        - account
+        - schedule
+        - links
+        - summary
+        - repositories
+      properties:
+        schema_version:
+          type: integer
+          const: 1
+        api_spec:
+          type: string
+          format: uri
+          examples: ["https://kreier.github.io/catalog/api/v1/openapi.yaml"]
+        generated_at:
+          $ref: "#/components/schemas/UtcTimestamp"
+        account:
+          $ref: "#/components/schemas/AccountIdentity"
+        schedule:
+          $ref: "#/components/schemas/ScheduleInfo"
+        links:
+          $ref: "#/components/schemas/CatalogLinks"
+        summary:
+          $ref: "#/components/schemas/CatalogSummary"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositoryEntry"
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/DataSourceInfo"
+
+    MonthlyContribution:
+      type: object
+      additionalProperties: false
+      required:
+        - month
+        - total_contributions
+        - active_days
+      properties:
+        month:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+          examples: ["2026-12"]
+        total_contributions:
+          type: integer
+          minimum: 0
+        active_days:
+          type: integer
+          minimum: 0
+
+    YearlyContribution:
+      type: object
+      additionalProperties: false
+      required:
+        - year
+        - total_contributions
+        - commit_contributions
+        - issue_contributions
+        - pull_request_contributions
+        - pull_request_review_contributions
+        - repository_contributions
+        - restricted_contributions
+        - active_days
+        - months
+      properties:
+        year:
+          type: integer
+          minimum: 2007
+        total_contributions:
+          type: integer
+          minimum: 0
+        commit_contributions:
+          type: integer
+          minimum: 0
+        issue_contributions:
+          type: integer
+          minimum: 0
+        pull_request_contributions:
+          type: integer
+          minimum: 0
+        pull_request_review_contributions:
+          type: integer
+          minimum: 0
+        repository_contributions:
+          type: integer
+          minimum: 0
+        restricted_contributions:
+          type: integer
+          minimum: 0
+        active_days:
+          type: integer
+          minimum: 0
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthlyContribution"
+
+    ContributionTotals:
+      type: object
+      additionalProperties: false
+      required:
+        - total_contributions
+        - commit_contributions
+        - issue_contributions
+        - pull_request_contributions
+        - pull_request_review_contributions
+        - repository_contributions
+        - restricted_contributions
+        - active_days
+        - longest_streak_days
+        - current_streak_days
+      properties:
+        total_contributions:
+          type: integer
+          minimum: 0
+        commit_contributions:
+          type: integer
+          minimum: 0
+        issue_contributions:
+          type: integer
+          minimum: 0
+        pull_request_contributions:
+          type: integer
+          minimum: 0
+        pull_request_review_contributions:
+          type: integer
+          minimum: 0
+        repository_contributions:
+          type: integer
+          minimum: 0
+        restricted_contributions:
+          type: integer
+          minimum: 0
+        active_days:
+          type: integer
+          minimum: 0
+        longest_streak_days:
+          type: integer
+          minimum: 0
+        current_streak_days:
+          type: integer
+          minimum: 0
+
+    ContributionsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - api_spec
+        - generated_at
+        - account
+        - auth_mode
+        - has_restricted_contributions
+        - date_range
+        - totals
+        - years
+      properties:
+        schema_version:
+          type: integer
+          const: 1
+        api_spec:
+          type: string
+          format: uri
+        generated_at:
+          $ref: "#/components/schemas/UtcTimestamp"
+        account:
+          $ref: "#/components/schemas/AccountIdentity"
+        auth_mode:
+          type: string
+          enum: [github_token, metrics_token, gh_cli]
+        has_restricted_contributions:
+          type: boolean
+          description: True if any year reported restricted/private contribution counts > 0.
+        date_range:
+          type: object
+          additionalProperties: false
+          required:
+            - from_year
+            - to_year
+            - start_date
+            - end_date
+          properties:
+            from_year:
+              type: integer
+              minimum: 2007
+            to_year:
+              type: integer
+              minimum: 2007
+            start_date:
+              type: string
+              format: date
+            end_date:
+              type: string
+              format: date
+        totals:
+          $ref: "#/components/schemas/ContributionTotals"
+        years:
+          type: array
+          items:
+            $ref: "#/components/schemas/YearlyContribution"
+
+    AccountsSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - total_accounts
+        - accounts_with_catalog_repo
+        - accounts_with_catalog_api_v1
+        - accounts_with_legacy_catalog
+        - accounts_fallback_github_api
+        - accounts_unavailable
+        - total_public_repositories
+        - total_commits_default_branch
+        - total_size_kb
+      properties:
+        total_accounts:
+          type: integer
+          minimum: 0
+        accounts_with_catalog_repo:
+          type: integer
+          minimum: 0
+        accounts_with_catalog_api_v1:
+          type: integer
+          minimum: 0
+        accounts_with_legacy_catalog:
+          type: integer
+          minimum: 0
+        accounts_fallback_github_api:
+          type: integer
+          minimum: 0
+        accounts_unavailable:
+          type: integer
+          minimum: 0
+        total_public_repositories:
+          type: integer
+          minimum: 0
+        total_commits_default_branch:
+          type: integer
+          minimum: 0
+        total_size_kb:
+          type: integer
+          minimum: 0
+        total_contributions_all_years:
+          type: ["integer", "null"]
+          minimum: 0
+
+    AccountRepositorySummary:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - full_name
+        - html_url
+        - created_at
+        - size_kb
+        - commit_count
+        - stars
+        - archived
+        - fork
+        - has_pages
+      description: Compact public repository entry embedded in accounts.json for expandable account listings.
+      properties:
+        name:
+          type: string
+          minLength: 1
+        full_name:
+          type: string
+          minLength: 3
+        html_url:
+          type: string
+          format: uri
+        description:
+          type: ["string", "null"]
+        created_at:
+          $ref: "#/components/schemas/UtcTimestamp"
+        pushed_at:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+        size_kb:
+          type: integer
+          minimum: 0
+        commit_count:
+          type: integer
+          minimum: 0
+        stars:
+          type: integer
+          minimum: 0
+        primary_language:
+          type: ["string", "null"]
+        archived:
+          type: boolean
+        fork:
+          type: boolean
+        has_pages:
+          type: boolean
+        site_url:
+          type: ["string", "null"]
+          format: uri
+        version:
+          type: ["string", "null"]
+        license:
+          type: ["string", "null"]
+
+    AggregatedAccountEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - login
+        - role
+        - html_url
+        - source_mode
+        - public_repositories
+        - last_checked_at
+      properties:
+        login:
+          type: string
+          minLength: 1
+        id:
+          type: ["integer", "null"]
+          minimum: 1
+        display_name:
+          type: ["string", "null"]
+        noreply_email:
+          type: ["string", "null"]
+          format: email
+        role:
+          type: string
+          enum: [primary, linked]
+        html_url:
+          type: string
+          format: uri
+        created_at:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+        active_since:
+          type: ["string", "null"]
+          format: date
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+          description: Date (`YYYY-MM-DD`) when the GitHub account was created / became active.
+          examples: ["2018-10-07", "2026-10-03"]
+        catalog_repo:
+          type: ["string", "null"]
+          examples: ["kreier/catalog", "flynn0/catalog"]
+        catalog_url:
+          type: ["string", "null"]
+          format: uri
+        api_url:
+          type: ["string", "null"]
+          format: uri
+        contributions_api_url:
+          type: ["string", "null"]
+          format: uri
+        source_mode:
+          type: string
+          enum: [catalog_api_v1, legacy_repositories_json, github_api, unavailable]
+        source_generated_at:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+        public_repositories:
+          type: integer
+          minimum: 0
+        archived_repositories:
+          type: ["integer", "null"]
+          minimum: 0
+        fork_repositories:
+          type: ["integer", "null"]
+          minimum: 0
+        pages_enabled_repositories:
+          type: ["integer", "null"]
+          minimum: 0
+        total_commits_default_branch:
+          type: ["integer", "null"]
+          minimum: 0
+        total_size_kb:
+          type: ["integer", "null"]
+          minimum: 0
+        total_stars:
+          type: ["integer", "null"]
+          minimum: 0
+        contributions_all_years:
+          type: ["integer", "null"]
+          minimum: 0
+        latest_push_at:
+          $ref: "#/components/schemas/NullableUtcTimestamp"
+        last_checked_at:
+          $ref: "#/components/schemas/UtcTimestamp"
+        error:
+          type: ["string", "null"]
+        top_languages:
+          type: array
+          items:
+            $ref: "#/components/schemas/LanguageSummary"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountRepositorySummary"
+          description: Public repositories owned by this account for collapsible multi-account listings.
+
+    AccountsOverviewResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - api_spec
+        - generated_at
+        - hub_account
+        - schedule
+        - summary
+        - accounts
+      properties:
+        schema_version:
+          type: integer
+          const: 1
+        api_spec:
+          type: string
+          format: uri
+        generated_at:
+          $ref: "#/components/schemas/UtcTimestamp"
+        hub_account:
+          type: string
+          minLength: 1
+        schedule:
+          $ref: "#/components/schemas/ScheduleInfo"
+        summary:
+          $ref: "#/components/schemas/AccountsSummary"
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AggregatedAccountEntry"
+
+    StatusResponse:
+      type: object
+      additionalProperties: true
+      required:
+        - schema_version
+        - project
+        - status
+        - last_built
+        - commit_sha
+        - commit_count
+        - stats
+      description: Static build metadata compatible with kreier/status-api v1.
+      properties:
+        schema_version:
+          type: integer
+          const: 1
+        project:
+          type: string
+        status:
+          type: string
+        build_type:
+          type: string
+        branch:
+          type: string
+        source_path:
+          type: string
+        repo_url:
+          type: string
+          format: uri
+        run_id:
+          type: integer
+        run_url:
+          type: string
+          format: uri
+        created_at:
+          $ref: "#/components/schemas/UtcTimestamp"
+        last_commit:
+          $ref: "#/components/schemas/UtcTimestamp"
+        last_built:
+          $ref: "#/components/schemas/UtcTimestamp"
+        commit_sha:
+          type: string
+        commit_count:
+          type: integer
+          minimum: 0
+        version:
+          type: ["string", "null"]
+        languages:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepoLanguage"
+        stats:
+          $ref: "#/components/schemas/PagesStats"
