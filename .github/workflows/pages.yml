@@ -1,0 +1,65 @@
+name: Build and deploy catalog
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "14 3 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out repository and tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Build catalog API
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p _site/api/v1
+          cp index.html _site/index.html
+          cp api/v1/openapi.yaml api/v1/openapi.json _site/api/v1/
+          python3 scripts/build_catalog.py \
+            --owner ssisbit \
+            --output-dir _site \
+            --skip-status-cache \
+            --skip-accounts
+          test -s _site/api/v1/contributions.json
+
+      - name: Generate status API metadata
+        uses: kreier/status-api/.github/actions/generate-status@main
+        with:
+          site_dir: ./_site
+          build_type: static
+          source_path: .
+
+      - name: Validate generated API payloads
+        run: python3 scripts/validate_api.py --site-dir _site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
